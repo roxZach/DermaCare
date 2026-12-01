@@ -24,11 +24,21 @@
 @push('scripts')
 <script src="{{ asset('vendor/chartjs/chart.umd.min.js') }}"></script>
 <script>
-const navy = '#16425b', teal = '#2a9d8f';
-const opts = { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } };
-new Chart(c1, { type: 'bar', data: { labels: @json($labels), datasets: [{ data: @json($apptSeries), backgroundColor: navy }] }, options: opts });
-new Chart(c2, { type: 'line', data: { labels: @json($labels), datasets: [{ data: @json($revSeries), borderColor: teal, backgroundColor: 'rgba(42,157,143,.15)', fill: true, tension: .3 }] }, options: opts });
-new Chart(c3, { type: 'bar', data: { labels: @json($diagnoses->keys()), datasets: [{ data: @json($diagnoses->values()), backgroundColor: teal }] }, options: { ...opts, indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } } });
-new Chart(c4, { type: 'bar', data: { labels: @json($workload->keys()), datasets: [{ data: @json($workload->values()), backgroundColor: navy }] }, options: opts });
+const css = getComputedStyle(document.documentElement);
+Chart.defaults.font.family = css.getPropertyValue('--bs-body-font-family');
+Chart.defaults.color = css.getPropertyValue('--dc-muted').trim() || '#64748b';
+Chart.defaults.borderColor = css.getPropertyValue('--dc-border').trim() || '#e5eaf0';
+Chart.defaults.animation.duration = 1200;
+Chart.defaults.animation.easing = 'easeOutQuart';
+const teal = '#0d9488', sky = '#0ea5e9', indigo = '#6366f1';
+const bar = { borderRadius: 8, borderSkipped: false, maxBarThickness: 38 };
+const opts = { layout: { padding: { left: 6 } }, plugins: { legend: { display: false }, tooltip: { padding: 10, cornerRadius: 10 } },
+    scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, border: { display: false } } } };
+const fill = ctx => { const { chart } = ctx, a = chart.chartArea; if (!a) return 'rgba(14,165,233,.15)';
+    const g = chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, 'rgba(14,165,233,.35)'); g.addColorStop(1, 'rgba(14,165,233,0)'); return g; };
+new Chart(c1, { type: 'bar', data: { labels: @json($labels), datasets: [{ data: @json($apptSeries), backgroundColor: teal, hoverBackgroundColor: '#0f766e', ...bar }] }, options: opts });
+new Chart(c2, { type: 'line', data: { labels: @json($labels), datasets: [{ data: @json($revSeries), borderColor: sky, backgroundColor: fill, fill: true, tension: .4, borderWidth: 3, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: sky }] }, options: { ...opts, interaction: { mode: 'index', intersect: false } } });
+new Chart(c3, { type: 'bar', data: { labels: @json($diagnoses->keys()), datasets: [{ data: @json($diagnoses->values()), backgroundColor: indigo, ...bar }] }, options: { ...opts, indexAxis: 'y', scales: { x: { beginAtZero: true, ticks: { precision: 0 }, border: { display: false } }, y: { grid: { display: false } } } } });
+new Chart(c4, { type: 'bar', data: { labels: @json($workload->keys()), datasets: [{ data: @json($workload->values()), backgroundColor: [teal, sky, indigo, '#f97362', '#f59e0b'], ...bar }] }, options: opts });
 </script>
 @endpush

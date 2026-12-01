@@ -14,9 +14,12 @@ Endpoints used by the Laravel application:
   POST /chatbot/rebuild   (re)build the FAQ index
   POST /chatbot/ask       answer a question
 """
+import hmac
+import urllib.request
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import config
@@ -29,10 +32,50 @@ classifier = LesionClassifier()
 chatbot = FaqChatbot(engine=config.CHATBOT_ENGINE)
 
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
+OPEN_PATHS = {"/", "/health"}
+
+
+@app.middleware("http")
+async def require_api_key(request: Request, call_next):
+    """When DC_API_KEY is set (public cloud deployment), only callers with the key may use the engine."""
+    if config.API_KEY and request.url.path not in OPEN_PATHS:
+        sent = request.headers.get("x-api-key", "")
+        if not hmac.compare_digest(sent, config.API_KEY):
+            return JSONResponse({"detail": "Invalid or missing API key."}, status_code=401)
+    return await call_next(request)
+
+
+def _download_model_if_needed():
+    """Fetch the trained model from DC_MODEL_URL when the models folder has no .pt file."""
+    if not config.MODEL_URL or any(config.MODELS_DIR.glob("*.pt")) or any(config.MODELS_DIR.glob("*.pth")):
+        return
+    name = Path(config.MODEL_URL.split("?")[0]).name or "model.pt"
+    if not name.endswith((".pt", ".pth")):
+        name = "downloaded_model.pt"
+    target = config.MODELS_DIR / name
+    print(f"[AI Engine] Downloading model from DC_MODEL_URL to {target} ...")
+    req = urllib.request.Request(config.MODEL_URL)
+    if config.MODEL_URL_TOKEN:
+        req.add_header("Authorization", f"Bearer {config.MODEL_URL_TOKEN}")
+    tmp = target.with_suffix(".part")
+    with urllib.request.urlopen(req, timeout=600) as r, open(tmp, "wb") as f:
+        while chunk := r.read(1 << 20):
+            f.write(chunk)
+    tmp.replace(target)
+    print(f"[AI Engine] Model downloaded ({target.stat().st_size // (1 << 20)} MB)")
+
+
+@app.get("/")
+def root():
+    return {"service": "DermaCare AI Engine", "docs": "/docs", "health": "/health"}
 
 
 @app.on_event("startup")
 def startup():
+    try:
+        _download_model_if_needed()
+    except Exception as e:
+        print(f"[AI Engine] Could not download the model from DC_MODEL_URL: {e}")
     try:
         info = classifier.load(config.MODEL_FILE)
         print(f"[AI Engine] Loaded model {info['file']} ({info['architecture']}) on {DEVICE}")

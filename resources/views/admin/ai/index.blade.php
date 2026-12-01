@@ -5,7 +5,7 @@
     <a href="{{ route('admin.ai.performance') }}" class="btn btn-outline-primary"><i class="bi bi-graph-up"></i> Performance</a></div>
 <div class="alert {{ ($health['ok'] ?? false) ? 'alert-success' : 'alert-warning' }}">
     @if($health['ok'] ?? false)
-        <i class="bi bi-cpu"></i> AI Engine online · loaded model: <strong>{{ $health['model']['version'] ?? 'none' }}</strong>
+        <i class="bi bi-cpu"></i> AI Engine online at <code>{{ $health['url'] ?? '' }}</code> · loaded model: <strong>{{ $health['model']['version'] ?? 'none' }}</strong>
         ({{ $health['model']['architecture'] ?? '-' }}) · device: {{ $health['device'] ?? '-' }}
         @if(!($health['model']['trained'] ?? false))<br><strong>No trained weights are loaded.</strong> Lesion analysis is disabled until you upload and activate a trained model (see <code>ai-service/README.md</code>).@endif
     @else

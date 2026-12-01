@@ -23,6 +23,9 @@ Route::get('/services', [HomeController::class, 'services'])->name('services');
 Route::get('/doctors', [HomeController::class, 'doctors'])->name('doctors');
 Route::get('/doctors/{doctor}', [HomeController::class, 'doctor'])->name('doctors.show');
 Route::get('/doctors/{doctor}/slots', [HomeController::class, 'slots'])->name('doctors.slots');
+Route::get('/doctors/{doctor}/calendar', [HomeController::class, 'calendar'])->name('doctors.calendar');
+Route::get('/find-doctor', [HomeController::class, 'findDoctor'])->name('find-doctor');
+Route::post('/find-doctor', [HomeController::class, 'recommend'])->name('find-doctor.recommend')->middleware('throttle:40,1');
 Route::get('/articles', [HomeController::class, 'articles'])->name('articles');
 Route::get('/articles/{article:slug}', [HomeController::class, 'article'])->name('articles.show');
 

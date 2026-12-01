@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Article;
 use App\Models\Doctor;
 use App\Models\Service;
+use App\Services\DoctorRecommender;
 use Illuminate\Http\Request;
 
 /** Public pages that Guests can open without logging in. */
@@ -14,8 +15,15 @@ class HomeController extends Controller
     {
         return view('public.home', [
             'services' => Service::where('is_active', true)->take(6)->get(),
-            'doctors' => Doctor::with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))->take(4)->get(),
+            'doctors' => Doctor::with('user', 'reviews', 'schedules')->whereHas('user', fn ($q) => $q->where('is_active', true))->take(4)->get(),
             'articles' => Article::where('is_published', true)->latest()->take(3)->get(),
+            'conditions' => DoctorRecommender::CONDITIONS,
+            'stats' => [
+                'doctors' => Doctor::whereHas('user', fn ($q) => $q->where('is_active', true))->count(),
+                'patients' => \App\Models\Patient::count(),
+                'services' => Service::where('is_active', true)->count(),
+                'rating' => round((float) \App\Models\DoctorReview::avg('rating'), 1),
+            ],
         ]);
     }
 
@@ -34,7 +42,7 @@ class HomeController extends Controller
             ->when($q, fn ($query) => $query->where(function ($w) use ($q) {
                 $w->where('specialty', 'like', "%$q%")
                   ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%$q%"));
-            }))->get();
+            }))->with('schedules')->get();
         $specialties = Doctor::distinct()->pluck('specialty');
         return view('public.doctors', compact('doctors', 'q', 'specialties'));
     }
@@ -51,6 +59,32 @@ class HomeController extends Controller
     {
         $date = $request->validate(['date' => 'required|date'])['date'];
         return response()->json(['date' => $date, 'slots' => $doctor->availableSlots($date)]);
+    }
+
+    /** JSON: the next 14 days with the number of free slots per day (booking date picker). */
+    public function calendar(Doctor $doctor)
+    {
+        $doctor->load('schedules');
+        return response()->json([
+            'days' => $doctor->availabilityCalendar(14),
+            'next' => $doctor->nextAvailableSlots(1)[0] ?? null,
+        ]);
+    }
+
+    /** Smart Doctor Finder page: describe a skin problem, get matched dermatologists and times. */
+    public function findDoctor(Request $request)
+    {
+        return view('public.find-doctor', [
+            'q' => trim((string) $request->query('q')),
+            'conditions' => DoctorRecommender::CONDITIONS,
+        ]);
+    }
+
+    /** JSON: recommended doctors for a problem description (used by the finder, booking page and chatbot). */
+    public function recommend(Request $request, DoctorRecommender $recommender)
+    {
+        $data = $request->validate(['problem' => 'required|string|min:3|max:1000']);
+        return response()->json($recommender->recommend($data['problem']));
     }
 
     public function articles()

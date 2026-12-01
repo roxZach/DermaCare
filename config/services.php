@@ -36,9 +36,13 @@ return [
     ],
 
     // Python AI Engine (FastAPI) used for lesion analysis and the FAQ chatbot.
+    // Several engines can be listed for high availability (see AiService and README "Keep the AI always on").
     'ai' => [
         'url' => env('AI_SERVICE_URL', 'http://127.0.0.1:8001'),
+        'fallback_urls' => env('AI_SERVICE_FALLBACK_URLS', ''),   // comma separated, tried in order
+        'key' => env('AI_SERVICE_KEY'),                            // must match DC_API_KEY on the engine
         'timeout' => env('AI_SERVICE_TIMEOUT', 60),
+        'connect_timeout' => env('AI_SERVICE_CONNECT_TIMEOUT', 5),
     ],
 
 ];

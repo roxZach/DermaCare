@@ -14,7 +14,9 @@ The AI Engine provides two features:
 1. **AI skin lesion analysis**: an image quality check, a 7-class lesion classifier trained on HAM10000, a risk level and a Grad-CAM explanation heatmap. A dermatologist always confirms or overrides the result (human in the loop).
 2. **Intelligent FAQ chatbot**: TF-IDF with domain synonyms (Sentence-BERT optional) that matches questions to the clinic's FAQ knowledge base. It escalates questions it can't answer and suggests booking a visit when a question describes a symptom.
 
-The website still works if the AI Engine is not running, but the chatbot and AI analysis will say the AI Engine is unavailable.
+The web app also includes a **Smart Doctor Finder**: a patient (or guest) describes a skin problem in their own words. The app recognises the problem area, checks for red-flag symptoms (urgent / emergency), and ranks the dermatologists by specialty fit, rating and how soon they are free, with one-click booking of their earliest slots. It runs inside Laravel, so it works even when the AI Engine is offline.
+
+The website still works if the AI Engine is not running: the Doctor Finder and booking are unaffected, the chatbot falls back to simpler matching, and AI analysis says the AI Engine is unavailable. To keep the AI available wherever the web app is hosted, see [section 4b](#4b-keep-the-ai-always-on-cloud-deployment).
 
 ---
 
@@ -183,6 +185,54 @@ The seeded lesion images are **synthetic drawings**, and the seeded AI results a
 
 **Emails are not really sent.** `MAIL_MAILER=log` is the default, so OTP codes for registration are shown on the verification page and written to `storage/logs/laravel.log`.
 
+## 4b. Keep the AI always on (cloud deployment)
+
+By default the AI Engine runs on `127.0.0.1:8001`, so it only works while that PC is on and only for a Laravel app on the same machine. To make lesion analysis and the chatbot available **no matter where the main Laravel server runs**, host the AI Engine on its own public URL and point Laravel at it.
+
+**What already keeps working without the AI Engine:** the Smart Doctor Finder and booking (pure Laravel), and the chatbot (a PHP word-matching fallback answers when the engine is down).
+
+### Option A (free): Hugging Face Spaces, Docker
+1. Create a free account at https://huggingface.co → **New Space** → SDK **Docker**, hardware **CPU basic (free)**.
+2. Upload the contents of the `ai-service` folder (the `Dockerfile` must be at the top level of the Space). Put this header at the top of the **Space's** `README.md`:
+   ```yaml
+   ---
+   title: DermaCare AI Engine
+   sdk: docker
+   app_port: 7860
+   ---
+   ```
+3. Make the trained model available. Free hosts wipe their disk on restart, so don't rely on uploading it from the admin page. Either commit the `.pt` file into `models/` in the Space (Git LFS), **or** upload it to a Hugging Face *model* repo and set `DC_MODEL_URL` (below) so the engine downloads it at start-up.
+4. Space → **Settings → Variables and secrets**:
+   | Name | Value |
+   |---|---|
+   | `DC_API_KEY` (secret) | a long random string, e.g. from `php -r "echo bin2hex(random_bytes(24));"` |
+   | `DC_MODEL_URL` (optional) | `https://huggingface.co/<user>/<model-repo>/resolve/main/dermacare_effnetb0.pt` |
+   | `DC_MODEL_URL_TOKEN` (secret, optional) | a Hugging Face read token, only if that model repo is private |
+5. In Laravel's `.env`:
+   ```env
+   AI_SERVICE_URL=https://<user>-<space-name>.hf.space
+   AI_SERVICE_KEY=<the same value as DC_API_KEY>
+   # optional: fall back to a local engine when the cloud one is unreachable
+   AI_SERVICE_FALLBACK_URLS=http://127.0.0.1:8001
+   AI_SERVICE_TIMEOUT=90
+   ```
+6. Check it: `php artisan config:clear && php artisan ai:status` lists every engine with its status, latency and loaded model. Then run `php artisan chatbot:sync` once.
+
+### Option B: Render, Railway, Fly.io, Google Cloud Run, or any VPS
+The same `ai-service/Dockerfile` works anywhere that runs containers. The engine listens on `$PORT` (default 7860). Set the same `DC_*` environment variables and point `AI_SERVICE_URL` at the service's URL. PyTorch plus the model needs about **1 GB of RAM**, so the smallest 512 MB free tiers may be too small. Test locally with:
+```bash
+cd ai-service
+docker build -t dermacare-ai .
+docker run -p 7860:7860 -e DC_API_KEY=change-me dermacare-ai     # then open http://127.0.0.1:7860/health
+```
+
+### How the Laravel side stays resilient
+* **Failover:** `AiService` tries `AI_SERVICE_URL` first, then each `AI_SERVICE_FALLBACK_URLS` entry. It remembers the last engine that worked and skips a dead one for a minute, so an outage doesn't slow down every request.
+* **Security:** when `DC_API_KEY` is set, the engine rejects any request without the matching `X-API-Key` header (only `/` and `/health` are open). Laravel sends `AI_SERVICE_KEY` automatically.
+* **Keep awake:** free hosts sleep when idle (Hugging Face after about 48 h, Render after 15 min). `php artisan ai:ping` wakes the engine and re-sends the FAQ index if the engine restarted empty. It is scheduled every 10 minutes, so run the Laravel scheduler: `php artisan schedule:work` during development, or in production a cron entry `* * * * * php /path/to/artisan schedule:run` (Windows: a Task Scheduler job running `php artisan schedule:run` every minute).
+
+> **Privacy note:** with a cloud engine, lesion photos are sent to that host for analysis. For a real clinic, use a private Space or a host under the clinic's control, and keep `DC_API_KEY` secret.
+
 ---
 
 ## 5. Train the AI model (needed for real predictions)
@@ -210,7 +260,9 @@ See [`ai-service/README.md`](ai-service/README.md) for details on the model, eva
 | "Database file does not exist" or "no such table" | Run `php artisan migrate:fresh --seed` and answer **yes** if asked to create the database. |
 | `Failed to listen on 127.0.0.1:8000 (Address already in use)` | An old server is still running. Close its terminal, or on macOS/Linux find it with `lsof -i :8000` and stop it with `kill <PID>`. Or use another port: `php artisan serve --port=8080`. |
 | `No arguments expected for "chatbot:sync" command, got "#"` | You copied a comment along with the command. Run only `php artisan chatbot:sync`. |
-| "AI Engine is not available" | Start the AI Engine (section 4) and check that http://127.0.0.1:8001/health opens. Check `AI_SERVICE_URL` in `.env`. |
+| "AI Engine is not available" | Start the AI Engine (section 4) and check that http://127.0.0.1:8001/health opens. Check `AI_SERVICE_URL` in `.env`. Run `php artisan ai:status` to see which engines answer. |
+| "The AI Engine rejected the API key" | `AI_SERVICE_KEY` in `.env` must equal `DC_API_KEY` on the engine. Run `php artisan config:clear` after changing `.env`. |
+| Cloud engine is slow on the first request | Free hosts sleep when idle and need 30–60 s to wake. Run the scheduler so `ai:ping` keeps it awake (section 4b). |
 | `uvicorn: command not found` or `No module named fastapi` | Activate the virtual environment first (`source .venv/bin/activate`, or `.venv\Scripts\activate` on Windows), or repeat section 3. |
 | `pip install` fails for torch | Check `python --version` is 3.10–3.12. Newer Python versions may not have PyTorch builds yet. |
 | Chatbot always says it doesn't know | Run `php artisan chatbot:sync` while the AI Engine is running. |
@@ -228,8 +280,8 @@ To see the full error behind a 500 page, open `storage/logs/laravel.log` and loo
 
 | Role | Use cases (from the proposal) | Where |
 |---|---|---|
-| Guest | Browse services, search & view dermatologists, check availability, read articles, ask the FAQ chatbot, register (+ OTP), login | `/`, `/services`, `/doctors`, `/articles`, chat button, `/register` |
-| Patient | Manage profile, book appointment (+ select doctor & slot), reschedule / cancel, teledermatology request (+ upload images + AI quality check), view verified analysis report (+ download PDF), track lesions on a body map, prescriptions & history, notifications, pay bills online, rate doctor, chatbot + chat history | `/patient/...` |
+| Guest | Smart Doctor Finder (describe a problem → matched doctors + earliest times), browse services, search & view dermatologists, check availability, read articles, ask the FAQ chatbot, register (+ OTP), login | `/`, `/find-doctor`, `/services`, `/doctors`, `/articles`, chat button, `/register` |
+| Patient | Manage profile, Smart Doctor Finder, book appointment (+ select doctor & slot on a live 14-day calendar), reschedule / cancel, teledermatology request (+ upload images + AI quality check), view verified analysis report (+ download PDF), track lesions on a body map, prescriptions & history, notifications, pay bills online, rate doctor, chatbot + chat history | `/patient/...` |
 | Dermatologist | Schedule, patient EMR, consultation notes (+ skin type & history), capture lesion image, request AI analysis, review & confirm / override AI result, Grad-CAM heatmap, body map, compare lesion images over time, prescribe (+ print), order biopsy, review pathology report, review teledermatology requests | `/doctor/...` |
 | Receptionist | Register walk-in patient, search patients, manage appointments (+ check availability), check-in & waiting queue, generate invoice (+ discount / package), record payment (+ print receipt), send reminders | `/reception/...` |
 | Lab Technician | View biopsy orders, update sample status, upload pathology report (+ notify dermatologist, + attach histopathology image), report history | `/lab/...` |

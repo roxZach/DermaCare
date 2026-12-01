@@ -19,5 +19,14 @@ RISK_WEIGHTS = {"mel": 1.0, "bcc": 0.8, "akiec": 0.6, "bkl": 0.0, "df": 0.0, "nv
 CHATBOT_ENGINE = os.getenv("DC_CHATBOT_ENGINE", "tfidf")
 SBERT_MODEL = os.getenv("DC_SBERT_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
+# --- Cloud deployment (see README "Keep the AI always on") ---
+# Shared secret. When set, every request except /health and / must send the header  X-API-Key: <value>.
+API_KEY = os.getenv("DC_API_KEY", "").strip()
+# Optional direct download link to a trained .pt file. Downloaded at start-up when models/ is empty,
+# because free cloud hosts often wipe their disk on restart (e.g. a Hugging Face model repo "resolve" URL).
+MODEL_URL = os.getenv("DC_MODEL_URL", "").strip()
+# Optional bearer token for a private download (e.g. a Hugging Face read token)
+MODEL_URL_TOKEN = os.getenv("DC_MODEL_URL_TOKEN", "").strip()
+
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,18 +1,8 @@
-@if(session('success'))
-    <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle"></i> {{ session('success') }}
-        @if(session('print_url'))<a class="alert-link ms-2" href="{{ session('print_url') }}" target="_blank"><i class="bi bi-printer"></i> Print</a>@endif
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-@endif
-@if(session('error'))
-    <div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle"></i> {{ session('error') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-@endif
-@if(session('status'))
-    <div class="alert alert-info">{{ session('status') }}</div>
-@endif
+{{-- success / error / status messages are shown as toasts by layouts/app. Validation errors stay inline. --}}
 @if($errors->any())
-    <div class="alert alert-danger">
-        <strong>Please fix the following:</strong>
-        <ul class="mb-0">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
+    <div class="alert alert-danger d-flex gap-3 align-items-start">
+        <i class="bi bi-exclamation-octagon fs-4"></i>
+        <div><strong>Please fix the following:</strong>
+            <ul class="mb-0 mt-1">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
     </div>
 @endif

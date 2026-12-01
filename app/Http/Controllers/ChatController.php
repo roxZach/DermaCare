@@ -55,7 +55,7 @@ class ChatController extends Controller
         }
         if ($suggestBooking) {
             $answer .= "\n\nIt sounds like you may be describing a skin problem. I can't diagnose conditions, "
-                . 'so please book an appointment with one of our dermatologists.';
+                . 'but our Smart Doctor Finder can suggest the right dermatologist and the earliest free time.';
         }
 
         $log = ChatLog::create([
@@ -77,6 +77,7 @@ class ChatController extends Controller
             'escalated' => $escalated,
             'suggest_booking' => $suggestBooking,
             'booking_url' => auth()->user()?->hasRole('patient') ? route('patient.appointments.create') : route('register'),
+            'finder_url' => $suggestBooking ? route('find-doctor', ['q' => $question]) : null,
             'matched_question' => $escalated ? null : $faq?->question,
             'engine' => $engine,
         ]);

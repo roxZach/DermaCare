@@ -34,10 +34,20 @@ class AppointmentController extends Controller
 
     public function create(Request $request)
     {
-        $doctors = Doctor::with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))->get();
         return view('patient.appointments.form', [
-            'doctors' => $doctors, 'appointment' => null, 'selected' => $request->query('doctor'),
+            'doctors' => $this->bookableDoctors(), 'appointment' => null, 'selected' => $request->query('doctor'),
+            // Pre-filled from the Smart Doctor Finder ("Book this slot")
+            'prefill' => [
+                'date' => $request->query('date'),
+                'time' => $request->query('time'),
+                'reason' => \Illuminate\Support\Str::limit((string) $request->query('reason'), 250, ''),
+            ],
         ]);
+    }
+
+    private function bookableDoctors()
+    {
+        return Doctor::with('user', 'reviews', 'schedules')->whereHas('user', fn ($q) => $q->where('is_active', true))->get();
     }
 
     public function store(Request $request)
@@ -61,7 +71,8 @@ class AppointmentController extends Controller
         $this->own($appointment);
         abort_unless($appointment->isUpcoming(), 403, 'Only upcoming appointments can be rescheduled.');
         return view('patient.appointments.form', [
-            'doctors' => Doctor::with('user')->get(), 'appointment' => $appointment, 'selected' => $appointment->doctor_id,
+            'doctors' => $this->bookableDoctors(), 'appointment' => $appointment, 'selected' => $appointment->doctor_id,
+            'prefill' => [],
         ]);
     }
 
