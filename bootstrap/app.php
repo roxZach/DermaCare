@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('dashboard'));
+        // Behind a cloud host's HTTPS proxy (Render, Codespaces, ...): build https:// links
+        $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Friendly message when an upload is bigger than PHP's post_max_size (php.ini)

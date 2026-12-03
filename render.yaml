@@ -1,0 +1,10 @@
+# Render Blueprint: deploys the DermaCare web app from this GitHub repo.
+# On render.com: New + > Blueprint > pick this repository > Apply.
+services:
+  - type: web
+    name: dermacare
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /up
+    autoDeploy: true
